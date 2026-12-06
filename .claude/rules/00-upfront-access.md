@@ -12,13 +12,12 @@ one place. Execution never asks.
 Anything that would stop the run to get the user's permission or input:
 - **Shell commands** — typecheck, lint, test, build, format, `git diff`/`status`,
   `npm audit`, anything a validator/reviewer will run.
-- **File writes / edits / deletes** — as path globs (source, tests, `.claude/output/`).
+- **File writes / edits / deletes** — as path globs (source, tests, `.ai-devkit/output/`).
 - **Network** — package installs, registry calls, `WebFetch`/`WebSearch` domains.
 - **MCP tools, credentials, env vars, secrets** — and any auth they need first.
 - **Reads outside the repo.**
 - **Git writes** — commit / branch / push. Default is **none** unless the task asks.
-- **Launching things** — dev server, browser, editor (e.g. opening `plan.brief.md`
-  and `test-cases.html`).
+- **Launching things** — dev server, browser, editor.
 
 ## The contract
 1. **The planner lists them.** Every plan carries an **Access manifest**, covering
