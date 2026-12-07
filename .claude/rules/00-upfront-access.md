@@ -30,7 +30,9 @@ Anything that would stop the run to get the user's permission or input:
    blocker → `REVISE`.
 3. **The coordinator asks once.** At the end of planning (Gate 2 in `task.md`) it
    presents the whole manifest in a single consolidated question, together with plan
-   approval. Nothing in Phases 2–4 starts until the user has answered.
+   approval. Nothing in Phases 2–4 starts until the user has answered. A standalone
+   `/sanitize` has no planner: its coordinator builds the manifest from `sanitize.md`
+   § Access and asks once at its gate, before any edit.
 4. **Denied or changed access is a re-plan**, not a runtime workaround — the planner
    revises the plan without it, then the manifest is shown again.
 5. **Execution is silent.** In Phases 2–4 no agent and not the coordinator asks the

@@ -39,7 +39,8 @@ write are your two plan files.
 7. **Access manifest (top priority).** Nothing can be asked once the run starts, so list
    everything *every* phase needs — test-writer, implementers, test-validator,
    sanitization, final-reviewer, not just your edits — using the access types in
-   `.claude/rules/00-upfront-access.md` (read it).
+   `.claude/rules/00-upfront-access.md` (read it). For sanitization, copy the rows of
+   `.claude/commands/sanitize.md` § Access with this task's real paths and commands.
 8. **Classify complexity** → recommend pipeline depth: SIMPLE (typo/copy/one-liner),
    MEDIUM (scoped, 2–5 files), COMPLEX (cross-cutting).
 

@@ -1,7 +1,7 @@
 # CONVENTIONS.md
 
-The coding standard the **sanitizer-skeptic** enforces and every **implementer**
-follows. Derived from how `nextgen-opportunity-catalyst-ui` is actually written.
+The coding standard every **implementer** follows and the **sanitizer stages** enforce.
+Derived from how `nextgen-opportunity-catalyst-ui` is actually written.
 
 Two tiers:
 - **A. Enforced** — already failable in that repo's CI (`npm run check`: Prettier,
@@ -164,8 +164,14 @@ return / JSX; derived values from props may precede a hook.)
 
 ---
 
-## Sanitizer scoring (how the sanitizer-skeptic thinks)
-Points for finding: dead/unused code · 30-lines-that-should-be-3 · duplicated logic
-that should be reused · inline strings that belong in constants · raw colors/px ·
-missing "why" comments on new exports · convention drift. It proposes the smallest
-change per finding; the coordinator applies them until **≥80%** are addressed.
+## How sanitization uses this file
+`/sanitize` (also `/task`'s Phase 4) runs three stages per slice, each fixing in place and
+logging every change as a revertable unit (`.claude/SANITIZE-LEDGER.md`):
+1. **sanitizer-norms** — Tier A shape and Tier B structure: what goes where, within-file
+   order, naming, imports, tokens, the comment cap, group banners, "why" comments.
+2. **sanitizer-relevance** — every character earns its place: unrequired and dead code,
+   redundant tokens, comments that add nothing, untrue words, tests that prove nothing.
+3. **sanitizer-reducer** — 30-lines-that-should-be-3 and reuse, after a dependency check.
+
+None may change behavior, UI or a11y. The **sanitizer-skeptic** proves it (≤3 rounds), and
+whatever still fails after round 3 is reverted.
