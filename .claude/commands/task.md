@@ -27,7 +27,8 @@ Claude Code protects that folder and asks before every write there, in every mod
 .ai-devkit/output/task-<id>/
   planning/      context.md, plan.brief.md, plan.detail.md
   test-cases/    test-cases.json
-  reports/       changes.diff, validation-report.md, sanitization-report.md, final-review.md
+  reports/       changes.diff, validation-report.md, final-review.md
+  sanitize/      scope.md, snapshot/, units/, check-<n>.md, sanitize.diff, summary.md
 ```
 `<id>` = a short slug of the task + a timestamp (e.g. `button-jsdoc-20261103-1412`).
 When you spawn an agent, pass it the absolute path of its subfolder.
@@ -36,8 +37,8 @@ When you spawn an agent, pass it the absolute path of its subfolder.
 - **Never produce and bless the same work.** Producers and skeptics run independently.
 - **Scoped context only.** Pass each subagent the task, `planning/context.md`, the
   specific files it needs, and its output path — nothing else.
-- **Respect the caps.** Planning ≤ 2 rounds; validation ≤ 3 rounds; sanitizer ≤ 2 passes
-  (review + one confirm). Never loop forever.
+- **Respect the caps.** Planning ≤ 2 rounds; validation ≤ 3 rounds; sanitization checks
+  ≤ 3 rounds (then revert what still fails). Never loop forever.
 - **Pass paths, not contents.** Agents read files themselves; never paste a plan, report,
   or test matrix into a prompt.
 - **Parallel means one message.** Spawn independent agents as multiple Agent calls in a
@@ -126,18 +127,21 @@ When you spawn an agent, pass it the absolute path of its subfolder.
    a decision about results, not an access request.)
 
 ## Phase 4 — Sanitization + final review
-1. Spawn **sanitizer-skeptic** with `reports/changes.diff` (saved by the last validation
-   round) + `.claude/CONVENTIONS.md` → `reports/sanitization-report.md` (proposal list).
-2. Apply the proposals until **≥80%** are addressed: trivial ones yourself, non-trivial
-   ones via implementer subagents — one per file, all spawned in one message.
-3. Re-invoke the sanitizer **once** in confirm mode with its proposal list: it reports
-   which IDs are addressed and does not hunt for new ones. Don't run it again.
-4. Spawn **final-reviewer** → `reports/final-review.md` (secrets/tokens/`console.log`/
-   `TODO`/OSS-vuln audit). It returns `FINAL_REVIEW_CLEAN: true/false`.
-5. Show the user a concise summary: what changed, test status, what was cut in
-   sanitization, final-review result, and anything left for them to verify manually.
-   Point them to `.ai-devkit/output/task-<id>/` for all artifacts. List any
-   `BLOCKED: needs <access>` items so they can approve and re-run just those.
+1. Read `.claude/commands/sanitize.md` and run it as its coordinator in **`/task` mode**
+   (Steps 1 and 3–6; no gate, because Gate 2 approved its access). Scope = the change set
+   in `reports/changes.diff` (saved by the last validation round). Request = the task +
+   `planning/plan.detail.md`. Checks = `planning/context.md`. Baseline =
+   `reports/validation-report.md`. Output = `sanitize/`. In short: size and slice →
+   snapshot → **sanitizer-norms** → **sanitizer-relevance** → **sanitizer-reducer** per
+   slice → **sanitizer-skeptic** (≤3 rounds; then revert what still fails).
+2. Spawn **final-reviewer** on the task's whole diff → `reports/final-review.md`
+   (secrets/tokens/`console.log`/`TODO`/OSS-vuln audit). It returns
+   `FINAL_REVIEW_CLEAN: true/false`.
+3. Show the user a concise summary: what changed, test status, what sanitization kept and
+   reverted, the `not_fixed` items that need their decision, final-review result, and
+   anything left for them to verify manually. Point them to
+   `.ai-devkit/output/task-<id>/` for all artifacts. List any `BLOCKED: needs <access>`
+   items so they can approve and re-run just those.
 
 ## Fast path (SIMPLE tasks, user-approved at Gate 2)
 Phases 0–1 and both gates run as normal (the skeptic/reviewer also check the Access

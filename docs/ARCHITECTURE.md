@@ -47,9 +47,14 @@ and skills — and upgraded from a linear pipeline into a coordinator-led org wi
                    │ fail → impl fix, or re-PLAN if the plan is wrong (max 3 rounds)
                    │ still failing after 3 → HALT, ask the user
                    ▼ pass
-         SANITIZATION:  sanitizer-skeptic enforces CONVENTIONS.md line-by-line
-                   │ proposes cuts/reuse/shortening → coordinator applies
-                   │ apply until ≥80% addressed, then one confirm pass
+         SANITIZATION (/sanitize playbook): coordinator sizes the scope → slices
+                   │ per slice, in waves:
+                   │   sanitizer-norms ─► sanitizer-relevance ─► sanitizer-reducer
+                   │   (each fixes in place; every change = a revertable ledger unit)
+                   │ sanitizer-skeptic: checks vs baseline + reads every unit
+                   │   P1: no behavior / UI / a11y change
+                   │ BREAK/FLAW → back to the stage that made it (max 3 rounds)
+                   │ still failing after 3 → coordinator reverts those units
                    ▼
             FINAL REVIEW:  no secrets / console.log / TODO / vulns (OSS)
                    ▼
@@ -70,8 +75,11 @@ and skills — and upgraded from a linear pipeline into a coordinator-led org wi
 | 5 | **test-skeptic** | Harden/de-bias the test cases (reload, edge, regression) | ✅ | new |
 | 6 | **implementer** (×N) | Each sub-agent builds ONE independent chunk from scoped context | — | `implementer` |
 | 7 | **test-validator** | Run tests adversarially — "scores" on failures found | ✅ | `validator` |
-| 8 | **sanitizer-skeptic** | Line-by-line: dead/bloated/non-reused code vs. `CONVENTIONS.md` | ✅ | `reviewer` |
-| 9 | **final-reviewer** | Secrets, tokens, `console.log`, TODOs, OSS/vuln audit | ✅ | new |
+| 8 | **sanitizer-norms** (×slice) | Stage 1: code in the right file, order, naming, imports, tokens, comments vs. `CONVENTIONS.md` | — | `reviewer` |
+| 9 | **sanitizer-relevance** (×slice) | Stage 2: every character earns its place — unrequired/dead code, redundant tokens, empty comments, untrue words, vacuous tests | — | `reviewer` |
+| 10 | **sanitizer-reducer** (×slice) | Stage 3: fewer, clearer lines and reuse, after a dependency check | — | `reviewer` |
+| 11 | **sanitizer-skeptic** | Proves sanitization broke nothing: checks vs. baseline + every unit's before/after (behavior, UI, a11y first) | ✅ | new |
+| 12 | **final-reviewer** | Secrets, tokens, `console.log`, TODOs, OSS/vuln audit | ✅ | new |
 
 "Adversarial" / "scores points" is a **prompt-framing device**: the agent is told
 its job is to *find problems*, not to approve. There is no literal scoreboard.
@@ -127,13 +135,26 @@ Coordinator starts two tracks at once:
   a decision about results, not an access request.)
 
 ### Phase 4 — Sanitization + final review
-- **sanitizer-skeptic** reviews every changed line against `CONVENTIONS.md`: removes
-  dead/unused code, collapses "30 lines that should be 3", flags non-reuse, enforces
-  file-structure and the ≤500-line cap. Returns a proposal list.
-- Coordinator applies them until **≥80%** are addressed, then runs one confirm pass (the
-  sanitizer checks its own proposal IDs and doesn't hunt for new ones).
+The coordinator runs `.claude/commands/sanitize.md` in `/task` mode. The same playbook is
+also `/sanitize` on its own: named files (every line) or, by default, the change set
+(changed lines + new files).
+- **Size it.** Count files and changed lines, then cut file-disjoint slices by feature
+  folder (a component stays with its `const/`/`helpers/`/`types/`). Snapshot every
+  writable file.
+- **Three stages per slice**, in waves (all slices in parallel, stages in order):
+  **sanitizer-norms** → **sanitizer-relevance** → **sanitizer-reducer**. Each fixes in place
+  and logs every change as a unit with its exact before/after, dependencies, the references
+  it checked, and why it's neutral (`.claude/SANITIZE-LEDGER.md`).
+- **sanitizer-skeptic** runs the repo's checks against the baseline, rebuilds the
+  sanitize delta from the snapshot, confirms every hunk is in the ledger, and reads every
+  unit for an observable difference: P1 behavior, UI, a11y (BREAK); P2 off-convention or
+  false claims (FLAW).
+- **Loop ≤ 3 rounds.** Failing units go back to the stage that made them, with the report.
+  After round 3, the coordinator reverts what still fails (with everything built on it),
+  the skeptic confirms the checks, and the run finishes with the rest. No HALT.
 - **final-reviewer**: no secrets/tokens, no `console.log`, no `TODO`, OSS/vuln check.
-- Coordinator shows the user the final summary of everything done.
+- Coordinator shows the user the final summary, including the `not_fixed` items whose only
+  fix would change behavior (their call).
 
 ---
 
@@ -146,8 +167,10 @@ write there, in every permission mode.
 .ai-devkit/output/task-<id>/
   planning/    context.md, plan.brief.md, plan.detail.md
   test-cases/  test-cases.json
-  reports/     changes.diff, validation-report.md, sanitization-report.md, final-review.md
+  reports/     changes.diff, validation-report.md, final-review.md
+  sanitize/    scope.md, snapshot/, units/, check-<n>.md, sanitize.diff, summary.md
 ```
+A standalone `/sanitize` writes the `sanitize/` contents to `.ai-devkit/output/sanitize-<id>/`.
 
 | File | For | Contents |
 |------|-----|----------|
@@ -157,8 +180,11 @@ write there, in every permission mode.
 | `test-cases/test-cases.json` | agents + review | structured test matrix |
 | `reports/changes.diff` | agents | the task's diff + new files, saved by the last validation round |
 | `reports/validation-report.md` | coordinator | pass/fail per test, per round |
-| `reports/sanitization-report.md` | coordinator | proposed cuts/reuse/shortening + status |
 | `reports/final-review.md` | human | security/quality sign-off + summary |
+| `sanitize/snapshot/` | coordinator, skeptic | every writable file before sanitization; the revert source |
+| `sanitize/units/*.json` | agents | the ledger: every sanitization change, revertable |
+| `sanitize/check-<n>.md` | coordinator | the skeptic's per-round verdicts + check output |
+| `sanitize/summary.md` | human | kept / reverted / `not_fixed` |
 
 ---
 
@@ -176,8 +202,8 @@ write there, in every permission mode.
 
 ## 6. Coding standards
 
-`.claude/CONVENTIONS.md` is the enforceable standard the **sanitizer-skeptic**
-applies. It is derived from how `nextgen-opportunity-catalyst-ui` is actually
+`.claude/CONVENTIONS.md` is the enforceable standard the **sanitizer stages**
+apply. It is derived from how `nextgen-opportunity-catalyst-ui` is actually
 written. Highlights (see the file for the full, evidence-backed rules):
 
 - Per-feature split: `const/`, `helpers/`, `types/`, `components/`, `tests/`.
@@ -194,19 +220,21 @@ written. Highlights (see the file for the full, evidence-backed rules):
 | Concept | Claude Code mechanism |
 |---------|-----------------------|
 | `/task` | slash command → `.claude/commands/task.md` |
-| coordinator | the main Claude Code session, following `task.md` |
+| `/sanitize` | slash command → `.claude/commands/sanitize.md` (also `/task`'s Phase 4) |
+| coordinator | the main Claude Code session, following `task.md` / `sanitize.md`. Subagents can't spawn subagents, so every fan-out starts here |
 | each agent | a subagent → `.claude/agents/<name>.md`, invoked via the Task tool in an isolated context |
 | "independent / unbiased" | subagent context isolation — each gets only scoped input |
 | agent skills / how-they-work | `.claude/skills/` (none shipped currently) |
 | context / orientation | read source directly via `Glob`/`Grep`/`Read` |
-| coding standard | `CONVENTIONS.md`, read by the sanitizer |
+| coding standard | `CONVENTIONS.md`, read by implementers and the sanitizer stages |
 
 ---
 
 ## 8. Cost & limits (read this)
 
 A single `/task` can fan out to **dozens of agent invocations** (planning triad loop
-+ test track + N implementers + up to 3 validation rounds + sanitization loop).
++ test track + N implementers + up to 3 validation rounds + 3 sanitizer stages per slice
++ up to 4 sanitizer-skeptic runs).
 On a Claude Pro/Max subscription these draw from one **shared usage window** — a
 heavy task can exhaust it. Mitigations built into the design: hard round caps, one
 shared context pack, an `effort` level in each agent's frontmatter (so subagents don't
@@ -218,8 +246,12 @@ Gate 2: one implementer → validator → final-reviewer, with the user's OK).
 
 ## 9. Build status (phased)
 
-- [ ] **Step 0** — repo scaffold, ported agent brains, `CONVENTIONS.md`.
+- [x] **Step 0** — repo scaffold, ported agent brains, `CONVENTIONS.md`.
+- [x] **Installer** — `ai-devkit-v2 init` / `update` (`bin/ai-devkit-v2.js`).
 - [ ] **Step 1** — `/task` → coordinator + planning triad → two plan files. *(vertical slice)*
 - [ ] **Step 2** — test-writer + test-skeptic.
 - [ ] **Step 3** — implementer fan-out + test-validator + 3× retry.
-- [ ] **Step 4** — sanitizer-skeptic + final-reviewer.
+- [ ] **Step 4** — sanitizer stages + sanitizer-skeptic + final-reviewer.
+
+Steps 1–4 are written (playbooks + agents) but not yet run end to end; a step is checked
+once a live run has exercised it.
