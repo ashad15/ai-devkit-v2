@@ -53,9 +53,18 @@ The coordinator orients itself by reading the target repo's source directly
 (`Glob`/`Grep`/`Read`) — no external indexer or graph step is required.
 
 ## Install into a target repo
-These `.claude/` assets + `CONVENTIONS.md` are dropped into (or symlinked from) the
-target repo so Claude Code loads them there. (Installer script TBD — see
-`docs/ARCHITECTURE.md` §9.)
+```
+node <this-repo>/bin/ai-devkit-v2.js init <target-repo>     # or `npm link` here once, then:
+ai-devkit-v2 init <target-repo>                             # path defaults to the current dir
+ai-devkit-v2 update <target-repo>                           # re-copy after the kit changes
+```
+`init` copies the kit (commands, agents, rules, secrets, `CONVENTIONS.md`,
+`SANITIZE-LEDGER.md`) into `<target>/.claude/`, replacing those items, and git-ignores
+`.claude/` and `.ai-devkit/` there. It never touches `settings*.json`.
+
+`CONVENTIONS.md` Tier A comes from `nextgen-opportunity-catalyst-ui`: re-derive it from
+the target repo's own config. `update` overwrites it, so keep your edited copy outside
+`.claude/` and restore it after updating.
 
 ## Run
 ```
@@ -95,5 +104,5 @@ costs 3 agents per slice plus up to 4 skeptic runs, so the coordinator keeps sli
 
 ## Status
 Early build. See `docs/ARCHITECTURE.md` §9 for the phased plan. Step 0 (scaffold +
-agents + conventions) is in place; the `/task` orchestration is written; live wiring
-and the installer are next.
+agents + conventions) and the installer are in place; the `/task` and `/sanitize`
+orchestration is written but not yet run end to end, which is next.

@@ -9,9 +9,7 @@
   "files": [
     ".claude",
     "docs",
-    "templates",
     "bin",
-    "CONVENTIONS.md",
     "README.md"
   ],
   "scripts": {

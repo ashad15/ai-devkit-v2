@@ -246,8 +246,12 @@ Gate 2: one implementer → validator → final-reviewer, with the user's OK).
 
 ## 9. Build status (phased)
 
-- [ ] **Step 0** — repo scaffold, ported agent brains, `CONVENTIONS.md`.
+- [x] **Step 0** — repo scaffold, ported agent brains, `CONVENTIONS.md`.
+- [x] **Installer** — `ai-devkit-v2 init` / `update` (`bin/ai-devkit-v2.js`).
 - [ ] **Step 1** — `/task` → coordinator + planning triad → two plan files. *(vertical slice)*
 - [ ] **Step 2** — test-writer + test-skeptic.
 - [ ] **Step 3** — implementer fan-out + test-validator + 3× retry.
 - [ ] **Step 4** — sanitizer stages + sanitizer-skeptic + final-reviewer.
+
+Steps 1–4 are written (playbooks + agents) but not yet run end to end; a step is checked
+once a live run has exercised it.
