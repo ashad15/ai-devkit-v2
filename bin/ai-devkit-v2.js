@@ -10,8 +10,9 @@ import { fileURLToPath } from "node:url";
 //   ai-devkit-v2 update [target-repo]  re-copy the kit (refresh agents/rules)
 //   ai-devkit-v2 --version | --help
 //
-// The kit payload (commands, agents, rules, skills, secrets, CONVENTIONS.md, SANITIZE-LEDGER.md)
-// lives in this package's .claude/ and is copied into the target repo. The whole
+// The kit payload (commands, agents, rules, skills, secrets, tools, CONVENTIONS.md,
+// SANITIZE-LEDGER.md, SECURITY-FINDINGS.md) lives in this package's .claude/ and is copied
+// into the target repo. The whole
 // .claude/ folder and the pipeline's .ai-devkit/ output are then added to the
 // target's .gitignore — reinstalled or regenerated, never committed.
 // ---------------------------------------------------------------------------
@@ -22,7 +23,8 @@ const PAYLOAD_SRC = path.join(PKG_ROOT, ".claude");
 
 // What we install (relative to .claude/). We never touch the target's own
 // settings*.json or the pipeline output in .ai-devkit/.
-const PAYLOAD = ["CONVENTIONS.md", "SANITIZE-LEDGER.md", "commands", "agents", "rules", "skills", "secrets"];
+// tools/ holds the scripts /security-scan runs (report renderer, local app probe, sweeps).
+const PAYLOAD = ["CONVENTIONS.md", "SANITIZE-LEDGER.md", "SECURITY-FINDINGS.md", "commands", "agents", "rules", "skills", "secrets", "tools"];
 
 // Pipeline output lives in .ai-devkit/, not .claude/: Claude Code asks before every
 // write inside .claude/, in every permission mode.
@@ -53,14 +55,15 @@ ${C.bold("Usage")}
   ai-devkit-v2 --help
 
 ${C.bold("What init does")}
-  1. Copies the kit (commands, agents, rules, skills, secrets, CONVENTIONS.md,
-     SANITIZE-LEDGER.md) into <target>/.claude/
+  1. Copies the kit (commands, agents, rules, skills, secrets, tools, CONVENTIONS.md,
+     SANITIZE-LEDGER.md, SECURITY-FINDINGS.md) into <target>/.claude/
   2. Adds ".claude/" and ".ai-devkit/" (pipeline output) to <target>/.gitignore
   3. Leaves your settings*.json and .ai-devkit/output/ untouched
 
 ${C.bold("Then, in the target repo")}
   - In Claude Code:   /task "<what you want done>"
   - Or just clean up: /sanitize [files / folder / feature]   (empty = the change set)
+  - Security scan:    /security-scan [deps,secrets,code,infra,web,wiz] [paths | changed]
 `;
 
 function fail(msg) {
@@ -112,6 +115,7 @@ function printNext(target) {
   console.log(`  ${C.dim("# then, in Claude Code (this editor), open the repo and run:")}`);
   console.log(`  /task "<what you want done>"`);
   console.log(`  /sanitize ${C.dim("[files / folder / feature]   # empty = the change set")}`);
+  console.log(`  /security-scan ${C.dim("[scans] [paths | changed]    # empty = every scan, whole repo")}`);
 }
 
 function cmdInit(arg, { update = false } = {}) {
@@ -121,7 +125,7 @@ function cmdInit(arg, { update = false } = {}) {
   console.log(C.dim(`  target: ${target}`));
 
   installKit(target);
-  console.log(C.green("✔") + ` copied kit into ${path.join(".claude")}/ ${C.dim("(commands, agents, rules, skills, secrets, CONVENTIONS.md, SANITIZE-LEDGER.md)")}`);
+  console.log(C.green("✔") + ` copied kit into ${path.join(".claude")}/ ${C.dim("(commands, agents, rules, skills, secrets, tools, CONVENTIONS.md, SANITIZE-LEDGER.md, SECURITY-FINDINGS.md)")}`);
 
   const added = ensureGitignored(target);
   if (added.length) console.log(C.green("✔") + ` added ${added.join(" and ")} to .gitignore`);

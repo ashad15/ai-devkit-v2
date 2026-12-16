@@ -5,6 +5,9 @@
 # older runs wrote here, before output moved out of the protected .claude/ folder
 .claude/output/
 
+# Personal Claude Code permissions for this checkout (never shipped: the installer copies a fixed list)
+.claude/settings.local.json
+
 # OS / editor / deps
 .DS_Store
 node_modules/

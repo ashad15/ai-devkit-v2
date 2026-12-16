@@ -32,7 +32,8 @@ decides. Quality comes from the structure, not from any single agent being cleve
 .claude/
   commands/task.md        # /task — the coordinator's playbook
   commands/sanitize.md    # /sanitize — the sanitization coordinator (also /task's Phase 4)
-  agents/                 # the 12 specialist subagents
+  commands/security-scan.md  # /security-scan — standalone scan → report → pick → fix
+  agents/                 # the 12 pipeline subagents + 11 sec-* security agents
     planner.md  plan-skeptic.md  plan-reviewer.md
     test-writer.md  test-skeptic.md  implementer.md  test-validator.md
     sanitizer-norms.md  sanitizer-relevance.md  sanitizer-reducer.md  sanitizer-skeptic.md
@@ -41,6 +42,8 @@ decides. Quality comes from the structure, not from any single agent being cleve
   secrets/README.md       # where local MCP secrets go (never committed)
   CONVENTIONS.md          # the enforceable coding standard (from the target repo)
   SANITIZE-LEDGER.md      # how every sanitization change is recorded, checked and reverted
+  SECURITY-FINDINGS.md    # how security findings are recorded, rated, worded and verified
+  tools/security-scan/    # report renderer, local app probe, dependency enrichment, secrets sweep
 bin/ai-devkit-v2.js       # the installer CLI
 docs/ARCHITECTURE.md      # full design + phases + caps
 .ai-devkit/output/        # runtime artifacts per task (git-ignored): planning/ test-cases/ reports/
@@ -58,8 +61,8 @@ node <this-repo>/bin/ai-devkit-v2.js init <target-repo>     # or `npm link` here
 ai-devkit-v2 init <target-repo>                             # path defaults to the current dir
 ai-devkit-v2 update <target-repo>                           # re-copy after the kit changes
 ```
-`init` copies the kit (commands, agents, rules, secrets, `CONVENTIONS.md`,
-`SANITIZE-LEDGER.md`) into `<target>/.claude/`, replacing those items, and git-ignores
+`init` copies the kit (commands, agents, rules, secrets, tools, `CONVENTIONS.md`,
+`SANITIZE-LEDGER.md`, `SECURITY-FINDINGS.md`) into `<target>/.claude/`, replacing those items, and git-ignores
 `.claude/` and `.ai-devkit/` there. It never touches `settings*.json`.
 
 `CONVENTIONS.md` Tier A comes from `nextgen-opportunity-catalyst-ui`: re-derive it from
@@ -94,6 +97,25 @@ and reads every unit: priority 1 is no change to behavior, UI or a11y. Failing u
 back to the stage that made them; after 3 rounds, whatever still fails is reverted and
 the run finishes with the rest. It asks once, up front (scope + access), then runs silently.
 Artifacts land in `.ai-devkit/output/sanitize-<id>/`.
+
+### Security scan (standalone)
+```
+/security-scan                                    # every scan that applies, whole repo
+/security-scan deps,secrets                       # only some scans
+/security-scan code,ai src/features/assistant     # a named scope
+/security-scan changed                            # only the current change set
+```
+Scans for **dependencies / OSS & supply chain** (npm audit + OSV.dev + EPSS + CISA KEV + registry
+metadata), **secrets** (gitleaks-style rules over the tree, build output and all git history),
+**code** (SAST by reading, mirroring CodeQL/Semgrep/Sonar rule families), **AI-assistant** risks
+(OWASP LLM / Agentic Top 10), **infra & CI** (Dockerfile, IaC, GitHub Actions), **how the app is
+served** (headers, CSP, cookies, CORS — config plus a local, passive probe) and **Wiz** (through
+the claude.ai connector, if authorised). No scanner is installed. A threat model comes first;
+every finding is checked by blind, independent verifiers before you see it. You get
+`report.html`: tick findings, **Copy numbers**, paste them back (e.g. `1,3,5`), approve the fix
+plan once, and the fixes are made, validated against the repo's own checks and re-scanned. It asks
+once per run, then runs silently. Artifacts land in `.ai-devkit/output/security-<id>/`. Design,
+standards and sources: [docs/SECURITY-SCAN.md](docs/SECURITY-SCAN.md).
 
 ## ⚠️ Cost
 One `/task` can fan out to **dozens of agent invocations**. On a Pro/Max subscription
