@@ -256,19 +256,22 @@ Gate 2: one implementer → validator → final-reviewer, with the user's OK).
 Steps 1–4 are written (playbooks + agents) but not yet run end to end; a step is checked
 once a live run has exercised it.
 
-- [ ] **`/security-scan`** — standalone scan → report → pick → fix. Tools tested. The scan run has
-  run end to end once on a real repo (2026-12-08; OSV/EPSS/KEV and Wiz not used). The fix run is
-  written but has not yet run end to end.
+- [ ] **`/security-scan`** — standalone scan → dashboard → will-do fixes → live test → push →
+  remarks. Tools tested. A whole run (screenshots, rule mirrors, will-do fixes, two validation
+  rounds, a three-company live test, commits and a push) ran end to end on a real repo on
+  2026-12-17, coordinated by hand; this flow writes that run down. The remarks run is written
+  but has not yet run end to end.
 
 ---
 
 ## 10. `/security-scan` (standalone)
 
-A separate command with its own coordinator and eleven `sec-*` agents: a threat modeler, six
-scanners (dependencies, secrets, code, AI assistant, infra/CI, web delivery), a blind verifier,
-and three fix agents (planner, fixer, validator). It calls no other command. It follows the
+A separate command with its own coordinator and thirteen `sec-*` agents: a threat modeler, six
+scanners (dependencies, secrets, code, AI assistant, infra/CI, web delivery; sec-code also runs
+as a rule mirror of the user's dashboard tool), a blind verifier, a writer for the dashboard,
+three fix agents (planner, fixer, validator) and a live tester. It calls no other command. It follows the
 **(all)** invariants of `rules/pipeline.md` — no self-blessing (scanners ≠ verifier, fixer ≠
-fix-validator), scoped context, explicit verdict lines, output under `.ai-devkit/output/` — and
-Rule 0 with one gate per run. Findings, severity, verification and exclusions are defined in
+fix-validator ≠ live tester), scoped context, explicit verdict lines, output under
+`.ai-devkit/output/` — and Rule 0 with one gate per run. Findings, severity, verification and exclusions are defined in
 `.claude/SECURITY-FINDINGS.md`; design, standards and sources in
 [SECURITY-SCAN.md](SECURITY-SCAN.md).

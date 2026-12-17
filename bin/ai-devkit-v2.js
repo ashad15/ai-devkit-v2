@@ -23,7 +23,7 @@ const PAYLOAD_SRC = path.join(PKG_ROOT, ".claude");
 
 // What we install (relative to .claude/). We never touch the target's own
 // settings*.json or the pipeline output in .ai-devkit/.
-// tools/ holds the scripts /security-scan runs (report renderer, local app probe, sweeps).
+// tools/ holds the scripts /security-scan runs (dashboard renderer, local app probe, sweeps).
 const PAYLOAD = ["CONVENTIONS.md", "SANITIZE-LEDGER.md", "SECURITY-FINDINGS.md", "commands", "agents", "rules", "skills", "secrets", "tools"];
 
 // Pipeline output lives in .ai-devkit/, not .claude/: Claude Code asks before every

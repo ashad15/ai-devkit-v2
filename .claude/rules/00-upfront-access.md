@@ -33,10 +33,11 @@ Anything that would stop the run to get the user's permission or input:
    approval. Nothing in Phases 2–4 starts until the user has answered. A standalone
    `/sanitize` has no planner: its coordinator builds the manifest from `sanitize.md`
    § Access and asks once at its gate, before any edit. `/security-scan` is two runs with
-   one gate each: the scan run asks once (scope + every access the scan needs, from
-   `security-scan.md` § Access) before any command; the fix run asks once (the fix plan +
-   its access manifest) after the user has picked findings from the report. Picking
-   findings happens between the runs, so it is not a mid-run question.
+   one gate each: the scan & fix run asks once (scope, the will-do rule, held items, the
+   live test and every access the scan, the fixes, the commits, the push and the live test
+   need, from `security-scan.md` § Access) before any command; each remarks run asks once
+   (the remark plan + its access manifest) after the user has pasted remarks from the
+   dashboard. Writing remarks happens between the runs, so it is not a mid-run question.
 4. **Denied or changed access is a re-plan**, not a runtime workaround — the planner
    revises the plan without it, then the manifest is shown again.
 5. **Execution is silent.** In Phases 2–4 (and after each `/security-scan` gate) no agent and not the coordinator asks the

@@ -6,15 +6,15 @@ separate command with its own flow; the invariants marked **(all)** bind it too.
 
 1. **No producer blesses its own work. (all)** Planner ≠ plan-skeptic ≠ plan-reviewer;
    implementer ≠ test-validator; sanitizer stages ≠ sanitizer-skeptic; security scanners ≠
-   sec-verifier; sec-fixer ≠ sec-fix-validator; nobody reviews their own output. Skeptics
+   sec-verifier; sec-fixer ≠ sec-fix-validator ≠ sec-live-tester; nobody reviews their own output. Skeptics
    and verifiers run in isolated context so they aren't biased by the producer's reasoning.
 2. **Phases run in order**, and none is skipped unless the planner classifies the task
    SIMPLE and the user agrees (then `/task`'s fast path runs):
    `CONTEXT → PLAN → TEST+IMPLEMENT → VALIDATE → SANITIZE → REVIEW`.
 3. **Human-facing vs agent-facing artifacts are separate. (all)** `plan.brief.md` is for the
    user (linked for them after planning); `plan.detail.md` is the agents' source of truth.
-   In `/security-scan`: `report.html` and `fix/plan.md` are the user's; `findings.json` and
-   `fix/plan.json` are the agents'.
+   In `/security-scan`: `dashboard.html` and the `plan.md` files are the user's;
+   `findings.json` and the `plan.json` files are the agents'.
 4. **Caps are hard. (all)** Planning ≤ 2 rounds (plan → skeptic → review, then at most one
    revision that the reviewer re-checks; a user change at Gate 2 adds a revision outside
    this cap); validation retry ≤ 3 rounds (then HALT and ask
@@ -34,7 +34,7 @@ separate command with its own flow; the invariants marked **(all)** bind it too.
    `VERDICT: CONSENSUS|REVISE` · `VALIDATION_PASS: true|false` ·
    `SANITIZE_CHECK_PASS: true|false` · `FINAL_REVIEW_CLEAN: true|false` ·
    `SCAN_COMPLETE: true|false` · `VERIFY_COMPLETE: <confirmed>/<total>` ·
-   `SECURITY_FIX_PASS: true|false`.
+   `SECURITY_FIX_PASS: true|false` · `LIVE_TEST_PASS: true|false`.
 7. **Everything stays under `.ai-devkit/output/`. (all)** (`task-<id>/`, `sanitize-<id>/` for
    a standalone `/sanitize`, `security-<id>/` for `/security-scan`; git-ignored). No
    pipeline artifact anywhere else — never in `.claude/`, which Claude Code protects with a
@@ -47,5 +47,6 @@ separate command with its own flow; the invariants marked **(all)** bind it too.
    After Gate 2 nobody asks the user anything until the final summary — the sole
    exception is the validation-cap HALT in #4. A standalone `/sanitize` has one gate
    (scope + access) before any edit, then the same silence. `/security-scan` has one gate
-   per run: the scan gate (scope + access) before any command, and the fix gate (fix plan
-   + access) after the user picks findings from the report; silence after each.
+   per run: the scan & fix gate (scope, will-do rule, live test + every access) before any
+   command, and a remarks gate (remark plan + access) after the user pastes remarks from the
+   dashboard; silence after each.

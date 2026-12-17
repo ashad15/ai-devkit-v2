@@ -1,33 +1,45 @@
 # /security-scan — design, standards and sources
 
-`/security-scan` finds security issues in a repository, has every finding checked by an
-independent verifier, shows them in an HTML report you pick from, and fixes only what you pick.
-It is a standalone command: it calls no other kit command and nothing calls it. It installs no
+`/security-scan` finds security issues in a whole repository, including every item on the Wiz,
+GitHub or other dashboard screenshots you attach. It has every finding checked by an independent
+verifier and shows them all in an HTML dashboard with a remark column. Then it fixes every item
+that can't break anything, on a new branch in a separate git worktree. It validates the fixes,
+live-tests the app with three inputs, commits by area and pushes the branch. After that it works
+through the remarks you paste back. It is a standalone command: it calls no other kit command
+and nothing calls it. It installs no
 scanner; industry rule sets are encoded as agent checklists and as four small Node tools in
 `.claude/tools/security-scan/`.
 
 ## Flow
 
 ```
-/security-scan [deps,secrets,code,ai,infra,web,wiz | all] [paths | changed] [focus]
-  SCAN RUN
-   0  orient (read-only): stack, delivery, CI, the repo's own security rules, safe local run modes
-   1  GATE — scope + every access the scan needs (one question)
-   2  tools: npm audit → deps-enrich (OSV, EPSS, KEV, registry metadata) · secrets-sweep ·
-      appcheck web probe (local production serve, loopback only) · Wiz (if connected, read-only)
-   3  sec-threat-modeler → then in parallel: sec-deps · sec-secrets · sec-ai · sec-infra · sec-web ·
-      sec-code ×slices
+/security-scan [deps,secrets,code,ai,infra,web,wiz | all] [paths | changed] [ticket <id>] [focus]  (+ screenshots)
+  SCAN & FIX RUN
+   0  orient (read-only): stack, delivery, CI, the repo's own security and team rules, dashboard
+      items from the screenshots, held items, the live-test recipe, the worktree and branch names
+   1  GATE — run plan + every access · will-do rule · held items · live test (one question)
+   2  worktree + branch from the default branch · screenshots → items.json + dashboard candidates ·
+      npm audit → deps-enrich (OSV, EPSS, KEV, registry metadata) · secrets-sweep · appcheck web
+      probe (local production serve, loopback only) · Wiz (if connected, read-only)
+   3  sec-threat-modeler → then all at once: sec-deps · sec-secrets · sec-ai · sec-infra · sec-web ·
+      sec-code ×slices · sec-code rule-mirror ×slices (the dashboard tool's rules, hidden rows)
    4  sec-verifier ×batches — blind (claims only), two lenses, a third on a split vote
-   5  assemble findings.json → 6 screenshots (mock mode) → 7 report.html opens
-  you tick findings, Copy numbers, paste "1,3,5" in the chat
-  FIX RUN
-   F2 sec-fix-planner → F3 GATE — fix plan + access (one question)
-   F4 snapshot + baseline checks → F5 sec-fixer ×groups → F6 sec-fix-validator (≤3 rounds;
-      failures restored from the snapshot) → F7 fix-report.html opens
+   5  assemble findings.json
+   6  sec-fix-planner (classify every row, plan the will-do fixes) ∥ sec-writer (dashboard text)
+   7  dashboard.html opens (first look)
+   8  snapshot + baseline → sec-fixer ×groups → sec-fix-validator (≤3 rounds; failures restored)
+   9  sec-live-tester — three inputs end to end on a local dev server
+  10  commits by area under your git identity → one push of the branch (no PR)
+  11  dashboard.html with outcomes + summary
+  you write remarks, click Copy remarks, paste "12. Vite dev-server RCE (KEV) → do it" in the chat
+  REMARKS RUN (repeatable)
+   R2 sec-fix-planner (one action per remark) → R3 GATE — remark plan + access (one question)
+   R4 steps 8–10 again in the same worktree and branch → R5 dashboard updated
 ```
 
-Everything lands in `.ai-devkit/output/security-<id>/` (git-ignored). The report is a local file;
-it lists open weaknesses, so keep it inside the team.
+Everything lands in the worktree's `.ai-devkit/output/security-<id>/` (git-ignored). Your own
+checkout, branch and running servers are never touched. The dashboard is a local file; it lists
+open weaknesses, so keep it inside the team.
 
 ## The scanners and the standards they follow
 
@@ -40,6 +52,7 @@ it lists open weaknesses, so keep it inside the team.
 | Infra / containers / CI | sec-infra | Dockerfile and image build, compose/Kubernetes/Helm, Terraform/CloudFormation/Bicep, GitHub Actions (injection, pwn requests, permissions, pinning), GitLab/Azure basics, package-manager config, repo settings in files | CIS Docker Benchmark, NIST SP 800-190, Kubernetes Pod Security Standards, OWASP Top 10 CI/CD Security Risks, GitHub Actions hardening guide | hadolint, Trivy, Checkov, KICS, zizmor, actionlint, OpenSSF Scorecard |
 | How the app is served | sec-web | security headers, CSP (incl. CSP Evaluator bypass hosts), cookies, CORS, caching, information leakage, third-party scripts, transport — from config **and** a local passive probe | OWASP Secure Headers Project, OWASP ASVS 5.0 V3, Mozilla HTTP Observatory, CSP Level 3, Bugcrowd VRT calibration | OWASP ZAP passive rules, Mozilla Observatory, Google CSP Evaluator, securityheaders.com |
 | Wiz | coordinator | the findings Wiz already holds for the repo, through the claude.ai "Wiz Security" connector (read tools only) | Wiz's own severity, kept as a floor | Wiz (exact results — only by asking Wiz) |
+| Dashboard screenshots | coordinator + the scanner whose tool it is | every item on the screenshots you attach (Wiz SAST / end-of-life / licence / data, GitHub Dependabot / code scanning, Snyk, Sonar), copied as rows and checked the way the tool detects it: Dependabot through `npm audit` on the same lockfile; SAST rows through **rule-mirror** sec-code agents that find every place the tool's rule families fire, including the rows it hides behind "Load More" | the tool's level, shown beside ours | the tool itself |
 
 **Exact parity** comes from public data and open rules: the GitHub Advisory Database (what
 npm audit and Dependabot use), OSV.dev, FIRST EPSS and CISA KEV for dependencies; gitleaks-style
@@ -63,19 +76,25 @@ profile, CodeQL's data-flow engine) are not reproduced; for Wiz, connect the con
   AI-assistant risks stay in scope.
 - Rules: `.claude/SECURITY-FINDINGS.md`.
 
-## The report
-Columns: **pick** · **#** · **issue** (plain words) · **fix** · **impact** (severity + what could
-happen + fix effort and risk) · **screen now** (screenshot in the repo's mock mode, only when the
-fix changes what users see) · **after the fix** (in words; real after-shots come in the fix
-report). Then: hardening notes (selectable), needs-a-manual-check, what was checked and what was
-skipped, checked-and-rejected, limits, glossary. Ticked numbers appear in a bar at the bottom with a
-**Copy numbers** button. The page is self-contained (no network), escapes every quoted string,
-neutralises bidi/zero-width characters, and runs under a hash-based CSP.
+## The dashboard
+Columns: **#** · **Type** · **Severity** (ours, with the dashboard tool's beside it) · **Status**
+(tags: FE / BE / Both, will-do, done, partial, needs-your-ok, blocker, dismiss, your-decision,
+rescan, no-fix-yet, info-only) · **What is the issue** · **Fix** · **Impact** · **Dashboard
+screenshot** (the item's crop from your screenshot; click for the full image) · **Remark**.
+**Issue and Fix sit side by side and are the only columns with accordions**: a plain one, open,
+with crisp points, and a technical one, closed. The other columns show short plain points; their
+technical detail is folded into Issue's and Fix's technical sections. Rows come in sections: your
+dashboard items, real risks, hardening notes, likely hidden dashboard rows, needs a manual check,
+checked and not a risk. Then: what was checked, checked and rejected, limits. Remarks save in the
+browser as you type; **Copy remarks** copies them as `N. title → remark` lines to paste back. The
+page is self-contained (no network), escapes every quoted string, neutralises bidi/zero-width
+characters, and runs under a hash-based CSP. Format: `.claude/SECURITY-FINDINGS.md` §13.
 
 ## Honest limits (also printed in every report)
 - It finds likely issues; it does not prove there are no others. A second run may surface
   different findings; independently verified findings are the stable ones.
-- No code is exploited or executed beyond local, passive checks on 127.0.0.1.
+- No code is exploited. Beyond local, passive checks on 127.0.0.1, the only thing run is the
+  live test the gate approved, driving the app's normal flow.
 - No live secret verification (validity is "unknown"), no container-image or OS-package scan
   without Docker, no cloud/runtime view (that is Wiz's), no organisation settings, no whole-program
   data-flow engine.

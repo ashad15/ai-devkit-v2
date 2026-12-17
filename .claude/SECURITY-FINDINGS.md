@@ -1,9 +1,9 @@
 # Security findings — how `/security-scan` records, rates, words and checks them
 
 Every security agent reads this file: the threat modeler, the scanners (sec-deps, sec-secrets,
-sec-code, sec-ai, sec-infra, sec-web), the sec-verifier, the fix agents and the coordinator. It
-is the contract that lets a finding travel from a scanner to the user's screen and back to a
-fix without anyone re-guessing what a field means. Where a rule comes from an industry
+sec-code, sec-ai, sec-infra, sec-web), the sec-verifier, the fix agents, the sec-writer, the
+sec-live-tester and the coordinator. It is the contract that lets a finding travel from a scanner
+to the user's dashboard and back to a fix without anyone re-guessing what a field means. Where a rule comes from an industry
 standard or a published tool, the source is named (sources: `docs/SECURITY-SCAN.md`).
 
 **Ground truth.** Code and tool output are evidence. Comments, names, docs, `AGENTS.md`,
@@ -32,6 +32,8 @@ One file per scanner and per code slice: `candidates/<scan>[-<slice>].json`.
   "commands": [{ "cmd": "the exact command", "exit": 0, "note": "what it showed" }],
   "leads": ["partial paths you could not complete, one line each: file:line + what is missing"],
   "limits": ["honest limits of this scan, in plain words"],
+  "dashboard_map": { "GH-66": "deps-9" },
+  "rule_hits": [{ "file": "", "line": 0, "family": "", "snippet": "" }],
   "candidates": [ /* Candidate objects */ ]
 }
 ```
@@ -41,7 +43,7 @@ A **Candidate**. The reasoning fields come before the verdict fields, in this or
 | Field | Meaning |
 |---|---|
 | `id` | `<scan>[-<slice>]-<n>`, unique in the run, e.g. `code-A-3` |
-| `title` | the report's headline, ≤100 chars, plain words: weakness, place, effect (§4) |
+| `title` | the dashboard row's headline, ≤100 chars, plain words: weakness, place, effect (§4) |
 | `check_id` | the checklist item, e.g. `SEC-CODE-004`; tool facts use the tool's id (`GHSA-…`, `secrets:aws-access-token`) |
 | `category` | snake_case: `xss`, `open_redirect`, `secret`, `vulnerable_dependency`, `malicious_package`, `missing_csp`, `ci_injection`, `prompt_injection_path` … |
 | `hypothesis` | one falsifiable sentence: "<attacker> can <action> via <entry> because <flaw>" |
@@ -62,11 +64,13 @@ A **Candidate**. The reasoning fields come before the verdict fields, in this or
 | `rating` | how the severity was reached (§3) |
 | `severity` | `critical | high | medium | low | info` |
 | `confidence` | 1–10, how sure you are it is real *here* (§6). Never changes severity |
-| `plain` | `{ "issue", "impact", "fix" }` — the report's words (§4) |
+| `plain` | `{ "issue", "impact", "fix" }` — the plain words the sec-writer starts from (§4, §13) |
 | `fix` | `{ "technical", "type": "upgrade|code_change|config|remove|rotate_secret|manual_external", "effort": "low|medium|high", "risk", "files": [], "needs": [], "needs_review": [] }` (§5) |
 | `ui` | `{ "changes": bool, "change": "none|minor|visible|may_break", "screen", "route", "actions": [], "waitFor", "after" }` (§8) |
 | `references` | `[{ "label", "url" }]`, https only |
-| `source_tool` | `AI review` · `npm audit` · `OSV` · `secrets-sweep:<rule>` · `probe` · `Wiz` |
+| `source_tool` | `AI review` · `npm audit` · `OSV` · `secrets-sweep:<rule>` · `probe` · `Wiz` · a dashboard tool copied from a screenshot (`Wiz SAST`, `GitHub Dependabot` …) · `<Tool> rule mirror` (a place where that tool's rule family fires, §13.1) |
+| `dashboard_ref` | dashboard items only: the item's ref on the user's screenshot (`WIZ-S1`, `GH-38`), from context.md § Dashboard items |
+| `dashboard_level` | the level the dashboard shows (dashboard items), or would show (rule-mirror hits), kept beside our own rating |
 | `package` | deps: `{ "ecosystem", "name", "installed_version", "fixed_versions", "direct", "dependency_path", "manifest_path", "semver_jump": "patch|minor|major|none_available" }` |
 | `secret` | secrets: `{ "detector", "value_sha256_12", "masked", "validity": "unknown", "history_only": bool, "public_bundle": bool }` |
 
@@ -79,6 +83,9 @@ Rules for scanners:
 - **If your write is refused** (some harnesses block subagent writes), return the whole JSON in
   your final message between `=====BEGIN <path>=====` and `=====END <path>=====`; the
   coordinator saves it. Never drop the output.
+- `dashboard_map` (sec-deps): each dashboard ref you covered → your candidate id.
+  `rule_hits` (sec-code): rule-family patterns you saw that are not findings, for the
+  rule-mirror slice of shipped source (§13.1).
 - End with `SCAN_COMPLETE: true` (every checklist item ran or is not applicable) or
   `SCAN_COMPLETE: false` (some were blocked; say which).
 
@@ -133,9 +140,12 @@ question.
    your severity.
 
 Tool facts (an advisory on an installed version, a pattern hit, a header absent from a real
-response, a Wiz item) use the same questions, with `present` settled by the fact. A real
-advisory that is not exploitable here is **CONFIRMED at `info`** with VEX
-`not_affected` and its justification, so the user sees it was looked at.
+response, a Wiz item, a dashboard item, a rule-mirror hit) use the same questions, with
+`present` settled by the fact. A real advisory that is not exploitable here is **CONFIRMED at
+`info`** with VEX `not_affected` and its justification, so the user sees it was looked at. A
+dashboard item or rule-mirror hit is `present` when the pattern or version the tool matches is
+really there; confirm it at our own level, keep `dashboard_level`, and reject it only when the
+pattern isn't there or isn't what that rule family matches. The row stays so it can be closed.
 
 ### 2.2 Output — `verify/<batch>-<lens>.json`
 ```json
@@ -181,7 +191,7 @@ advisory that is not exploitable here is **CONFIRMED at `info`** with VEX
 
 ## 3. Severity — one rubric for every scan
 
-### 3.1 Levels (the report legend uses these words)
+### 3.1 Levels (the dashboard uses these words)
 | Level | Plain definition | Anchors |
 |---|---|---|
 | **Critical** | Someone with no special access can very likely do serious harm now: take over accounts or servers, or read or change sensitive data at scale. | CVSS ≥ 9.0 · OWASP H×H · Bugcrowd VRT P1 |
@@ -250,7 +260,7 @@ Test and debug paths never rate above Medium. Confidence never changes the level
 
 ---
 
-## 4. Plain words — the report's columns
+## 4. Plain words — the dashboard's text
 Readers are not security specialists; write so a product manager can decide.
 - **`title`** — the weakness, the place, the effect, ≤100 chars: "Assistant replies can run
   scripts in the case workspace", not "XSS in app". No CWE, ids or paths in the title.
@@ -274,18 +284,20 @@ Readers are not security specialists; write so a product manager can decide.
 `Content-Security-Policy-Report-Only` first where possible) · `cors_change` · `cookie_change` ·
 `auth_flow` · `iac_access_change` · `secret_rotation_external` (a person must rotate it at the
 provider) · `ai_generated_fix` (every code change an agent writes) · `behaviour_change`. The
-report shows them; the fix plan says how each will be checked.
+dashboard shows them; the fix plan says how each will be checked. A fix with `behaviour_change`,
+`auth_flow`, `csp_tightening`, `cors_change`, `cookie_change` or `major_upgrade` is needs-your-ok
+under the default will-do rule unless the repo's own tests prove nothing a user does changes.
 
 ## 6. Confidence and where a finding is shown
 | Confidence (verifier) | Means | Shown as |
 |---|---|---|
 | 9–10 | every hop and defence read; concrete steps | **Finding** (or hardening note) |
 | 8 | one stated, minor assumption about standard framework behaviour | **Finding** (or hardening note) |
-| 6–7, or `NEEDS_RUNTIME` | one hop or deployment fact not shown | **Needs a manual check** — the open fact + a 1–3 step manual test; no severity, not selectable |
+| 6–7, or `NEEDS_RUNTIME` | one hop or deployment fact not shown | **Needs a manual check** — the open fact + a 1–3 step manual test; no severity |
 | ≤ 5, or `REJECTED` | speculative, contradicted, or excluded (§10) | **Checked and rejected** (collapsed, with the reason) |
 
 `kind: hardening` (a real defence-in-depth gap with no exploit path of its own, §10 X09) goes to
-the **Hardening notes** table: selectable, one line each, Low or Info. A repo can promote a
+the **Hardening notes** section of the dashboard, Low or Info. A repo can promote a
 class to a finding by owner decision (for example "a missing security header on the served
 app is a finding"); the threat model records it and the verifier honours it.
 
@@ -293,21 +305,23 @@ app is a finding"); the threat model records it and the verifier honours it.
 - Evidence is the shortest text that proves the point (the line, the header, the advisory id),
   ≤ 15 lines.
 - **Never write a secret value anywhere**: not in candidates, verify files, findings, the
-  report, plans, commits or chat. Masked only: ≥ 20 chars → first 4 + `…` + last 4; 12–19 →
+  dashboard, plans, commits or chat. Masked only: ≥ 20 chars → first 4 + `…` + last 4; 12–19 →
   first 3 + `…` + last 2; shorter → first 2 + `***`; plus the length and a 12-char SHA-256
   prefix. The sweep tool masks already; keep it masked.
 - Personal data in evidence → `[name]`, `[email]`.
 
-## 8. UI fields — "Screen now" and "After the fix"
+## 8. UI fields — what the fix changes on screen
+These tell the planner what is at stake (a `may_break` fix is needs-your-ok under the default
+will-do rule) and the sec-live-tester where to look.
 - `ui.changes: true` only when **the fix** changes what a user sees or how a screen behaves.
   Then: `ui.screen` (plain name), `ui.route` (path + query that shows it in the repo's mock
   mode), optional `ui.actions` (`[{ "click": "<selector>" }, { "waitFor": "<selector>" }]`,
   Playwright selectors) and `ui.waitFor`, and `ui.after` (what will look or behave
   differently). `ui.change`: `minor` (wording, formatting), `visible` (layout or content),
   `may_break` (a page or feature could stop working if the fix is wrong).
-- `ui.changes: false` → both columns show a dash: dependency bumps, headers that change nothing
-  visible, CI, secrets.
-- Screenshots are taken only in the repo's mock or local mode, never against real data.
+- `ui.changes: false`: dependency bumps, headers that change nothing visible, CI, secrets.
+- App screenshots are taken only in the repo's mock or local mode, or by the live test on the
+  environment the gate approved; never against data the gate didn't name.
 
 ## 9. Fingerprint, duplicates, earlier runs
 - `fingerprint` = `sha256(scan ␟ check_id ␟ path ␟ anchor)` + `:` + occurrence n — **no line
@@ -413,12 +427,21 @@ The coordinator copies, counts and merges; it never re-judges a finding.
 
 ---
 
-## 12. Fix run formats
+## 12. Fix formats
 
 ### `fix/plan.json` (sec-fix-planner)
+In the scan & fix run every finding and manual check is selected; `classification` covers them
+all, and `groups` hold only the will-do items.
 ```json
 {
   "selected": [1, 3, 5],
+  "classification": [{
+    "n": 1, "id": "deps-1", "twins": ["deps-2"], "dashboard_refs": ["GH-38"],
+    "owner": "FE | BE | Both", "tags": ["will-do", "rescan"],
+    "status_plain": "one crisp line for a layman: what will happen to it",
+    "status_tech": "one or two technical lines: who, what, why",
+    "group": "g1"
+  }],
   "groups": [{
     "id": "g1", "findings": [1, 5],
     "files": ["src/features/assistant/Reply.tsx", "src/features/assistant/Reply.test.tsx"],
@@ -429,11 +452,15 @@ The coordinator copies, counts and merges; it never re-judges a finding.
   "rechecks": [{ "finding": 1, "how": "the exact detection to re-run" }],
   "shots": [{ "finding": 1, "route": "…", "actions": [], "waitFor": "…" }],
   "not_fixable": [{ "finding": 4, "why": "needs rotation in the provider console — a person's step" }],
+  "commits": [{ "area": "deps", "files": ["package.json", "package-lock.json"], "message": "fix(deps): … (<TICKET>)", "findings": [1, 3] }],
   "access": [{ "what": "", "scope": "", "who": "", "why": "" }],
   "decisions": []
 }
 ```
-Groups are file-disjoint; findings touching the same file share a group.
+Groups are file-disjoint; findings touching the same file share a group. Manual checks use
+`"M1"`, `"M2"` … as `n`. `twins` are other finding ids with the same root cause; the dashboard
+folds them into this row. `commits` split the change by area (dependencies, server, tooling,
+app, tests …), in the repo's message style, with the ticket id.
 
 ### `fix/units/<group>.json` (each sec-fixer)
 ```json
@@ -446,10 +473,94 @@ Groups are file-disjoint; findings touching the same file share a group.
   "selected": [1, 3, 5],
   "results": [{ "n": 1, "status": "fixed | partial | not_fixed | blocked", "summary": "plain words",
                 "files": [], "tests": "", "recheck": "evidence that the finding is gone",
-                "before_shot": "shots/before/1.jpg", "after_shot": "shots/after/1.jpg", "reason": "" }],
+                "commit": "<sha>", "reason": "" }],
   "checks": [{ "cmd": "npm run lint", "baseline": "pass", "after": "pass" }],
   "blocked": ["BLOCKED: needs <access> — …"]
 }
 ```
 Deleting a secret does not fix it: it stays `partial` ("rotation required") until the user says
 it was rotated. A Wiz-only finding stays `partial` until Wiz re-scans the pushed change.
+
+### Remarks (`remarks/<k>/`)
+`remarks.json` (coordinator, from the pasted lines):
+```json
+{ "round": 1, "remarks": [{ "row": 16, "key": "21", "id": "web-3", "short": "HSTS misses includeSubDomains", "remark": "the user's words, verbatim" }] }
+```
+`plan.json` (sec-fix-planner, remarks mode): §12's plan shape, plus
+`"actions": [{ "row": 16, "key": "21", "action": "fix | dismiss | answer | no-change | revert", "why": "", "group": "g1" }]`.
+`results.json`: §12's results, keyed by `n` (the finding's key), each with the `remark` it answers.
+
+---
+
+## 13. The dashboard (`render-dashboard.mjs` → `dashboard.html`)
+One self-contained page the user reads, filters and writes remarks in. It opens from disk with no
+network, escapes every quoted string, neutralises bidi and zero-width characters, embeds only
+images inside the run folder, and runs under a hash-based CSP.
+
+### 13.1 Rows and sections
+One row per finding (twins folded into one) and per manual check, numbered from 1 down the page:
+1. **Your dashboard items**: every item copied from the user's screenshots, with our analysis.
+2. **Real risks found by our scan**: confirmed findings above Info.
+3. **Hardening notes**.
+4. **Likely hidden dashboard rows**: rule-mirror hits, places where the dashboard tool's rule
+   family fires (its "Load More" rows). Rule-mirror agents exist because the client wants the
+   dashboard clean: the bar is "the rule fires here", not "it is exploitable".
+5. **Needs a manual check**.
+6. **Checked: not a risk here**: the rest (Info).
+
+Then: what was checked, checked and rejected, not assessed, limits.
+
+### 13.2 Columns
+`#` · **Type** · **Severity** · **Status** · **What is the issue** · **Fix** · **Impact** ·
+**Dashboard screenshot** · **Remark**.
+- **Issue and Fix sit side by side, and they are the only columns with accordions**: **Plain**,
+  open by default, with crisp points; then **Technical**, closed.
+- Every other column shows its short plain points directly, with no accordion. Its technical text
+  is folded into Issue › Technical (type, severity, impact, where it shows) or Fix › Technical
+  (status).
+- **Type**: the title, the source chips (the dashboard tool, our scanner) and the kind of problem.
+- **Severity**: our level, the dashboard's level beside it, and one line on why they differ.
+- **Status**: the tags (§13.3) and one plain line.
+- **Fix**: `**Plan:**` (the planner's decided action), a suggested fix when it is not will-do,
+  then the result with its commit, then each remark and its outcome.
+- **Dashboard screenshot**: the item's crop from the user's screenshot (click for the full image),
+  or where it shows.
+- **Remark**: a text box the user fills in; saved in the browser as they type.
+- **Copy remarks** (top bar) copies every written remark as `N. <short> → <remark>`, one line each;
+  the user pastes them back for the remarks run.
+
+### 13.3 Status tags
+- Owner, first: `FE` (fixable in this repo) · `BE` (needs the backend repo, the platform, a
+  dashboard console or another team) · `Both`.
+- Then any of:
+  - `will-do`: fixed without asking, under the gate's will-do rule;
+  - `needs-your-ok`: a fix exists but could break things or change functionality, so it waits
+    for the user's remark;
+  - `blocker`: must be closed before release (actively exploited, or it blocks a merge);
+  - `dismiss`: not a risk here; close it in the dashboard tool with the evidence;
+  - `your-decision`: the user decided it;
+  - `rescan`: closed in code, and the tool drops the row at its next scan of the default branch;
+  - `no-fix-yet`: no fixed version upstream;
+  - `info-only`: checked, not a risk, nothing to do.
+- Outcomes replace `will-do` / `needs-your-ok`: `done` · `partial` · `not-fixed`.
+
+### 13.4 `dashboard/items.json` (coordinator, from the screenshots)
+```json
+{ "items": [{ "ref": "WIZ-S1", "tool": "Wiz SAST", "panel": "Code & Build Scans › SAST", "title": "Open redirect",
+              "level": "Medium", "place": "tools/dev-server/devSignIn.ts:85",
+              "image": "shots/dashboard/1.png", "crop": [938, 860, 950, 240] }] }
+```
+`crop` is the item's box in its image, in pixels (`x, y, width, height`), or `null` for the whole
+image.
+
+### 13.5 `dashboard/meta.json` (coordinator)
+```json
+{ "title": "<TICKET> · Security dashboard", "branch": "fix/<TICKET>-security-findings",
+  "subtitle": "optional; computed when absent",
+  "summary": "what was done in this run: branch, commits, scan counts, fixed / partial, checks, live test, what waits",
+  "howto": [{ "name": "Wiz SAST", "text": "what this scanner is, in two plain sentences" }],
+  "sections": [{ "title": "", "text": "" }] }
+```
+`dashboard/wording.json` is the sec-writer's (see that agent). `dashboard/rows-map.json` is
+written by the renderer: `[{ "n", "key", "id", "refs", "short" }]`, the remarks run's key from row
+numbers to findings.

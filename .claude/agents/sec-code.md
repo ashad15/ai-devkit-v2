@@ -206,6 +206,37 @@ React text/attribute escaping; constants, enums, `import.meta.env.*`, repo i18n 
 in XML namespaces or localhost; publishable keys; sinks inside `node_modules` (report the app's
 call or config instead); platform defaults (report overrides). One finding per root cause.
 
+## Rule-mirror mode (when the coordinator says so)
+The user's dashboard (Wiz, Snyk, Sonar, GitHub code scanning) shows SAST rows, some hidden behind
+"Load More", and the client wants every row closed, even in tests and tooling. The coordinator
+gives you a mirror slice (tests and mocks; tooling, e2e, server and configs; shipped source; or
+names and personal data), the rule families seen on the screenshots (the tool's rule ids, e.g.
+`WS-I011-JAVASCRIPT-00003` non-literal RegExp), and `candidates/dashboard.json`. Your job
+changes: find **every place in your slice where that tool's rule families would fire**. The bar is
+"the rule fires here", not exploitability; the visible rows show whether the tool matches
+patterns (even on constants) or follows taint.
+- Grep broadly for each family plus the standard JS/TS SAST families (code execution, raw HTML
+  sinks, non-literal RegExp, open redirect, path traversal, script tags built from strings,
+  `Math.random` for ids, credential-looking literals, TLS off, weak hashes, `postMessage(…, '*')`,
+  `window.open` / `target=_blank` without `noopener`, shell interpolation, ReDoS-prone literals,
+  plain `http://` to non-loopback hosts), then read each hit.
+- One candidate per rule family per file: the first hit in `location`, the rest in `locations`,
+  the snippet in `evidence`; `source_tool: "<Tool> rule mirror"`; `check_id` = the tool's rule
+  id, else `MIRROR-<family>`; `hypothesis`: "<Tool> rule <id> fires at <file:line> because
+  <pattern>"; `context.runtime_scope`; `kind: "finding"`; severity by the rubric (`test_only` →
+  Info; never above Low for test code); `dashboard_level` = what the tool would show.
+- `plain` and `fix`: a **behaviour-preserving rewrite that makes the rule stop firing** (a literal
+  regex or an existing escape helper, a `path.relative` containment check, an allow-listed
+  redirect, HTML built from constants, `textContent`, `crypto.getRandomValues`). Say whether the
+  test or tool still proves exactly the same thing and whether any shipped byte changes. A trick
+  that only hides the pattern from the rule is not a fix.
+- For a visible dashboard row in your slice, explain why the tool still fires there and which
+  rewrite would stop it.
+- Names and personal data: one candidate per file, names masked as `[name]`, with each person's
+  role in context so a role can replace the name.
+- In a normal code slice (not mirror mode), list the rule-family patterns you saw that are not
+  findings in `rule_hits`; the shipped-source mirror reads them.
+
 ## Output — `candidates/code-<slice>.json`
 Follow SECURITY-FINDINGS.md §1: `code_flow` from source to sink, `defenses_checked`, `ships`,
 `preconditions`, `needs_runtime` (e.g. server code in another repo), `ui` (true when the fix

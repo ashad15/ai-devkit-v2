@@ -159,6 +159,16 @@ and cooldown policy.
 - `SEC-DEP-122` commercial licences (e.g. AG Grid Enterprise) · Info — their client-side licence key
   is public by construction; never report it as a leaked secret.
 
+**Dashboard items** (context.md § Dashboard items; `candidates/dashboard.json`)
+- Every Dependabot / GitHub advisory alert and every Wiz end-of-life or licence row must map to a
+  candidate: the alert's GHSA in `npm audit` on the same lockfile (that is how GitHub finds it),
+  each installed copy and its dependency path, the first fixed version, whether a lock-only fix
+  fits the parents' ranges or it needs an override or a direct bump (and whether that is major),
+  and the fix version's release date. Record `dashboard_map` (`{ "GH-66": "<candidate id>" }`).
+- Also cover what `npm audit` or OSV shows that the dashboard did not, and the other way round
+  (an alert raised after the screenshot, or a package the dashboard has but the lockfile no
+  longer does).
+
 ## Rating (then SECURITY-FINDINGS.md §3)
 1. **Base:** the GHSA severity (moderate = Medium); failing that the CVSS band from the vector (prefer
    v4, label it `CVSS-B`); neither → Medium, say so. `rating.method` = `CVSSv31`/`CVSSv4` with the
